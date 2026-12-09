@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบสอบสวนและกำหนดเขตโรคระบาด (Universal Shapefile + 2 CSV + Dissolve + My Maps)</title>
+  <link rel="stylesheet" href="/assets/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; display: flex; height: 100vh; }
+    #sidebar {
+      width: 480px; padding: 12px; overflow-y: auto;
+      background: #f8fafc; border-right: 1px solid #cbd5e1;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    #map { flex: 1; height: 100%; background: #dbeafe; }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    h2 { margin: 0; font-size: 1.05rem; color: #0f172a; }
+    .card {
+      background: #fff; border: 1px solid #e2e8f0;
+      border-radius: 8px; padding: 10px 11px;
+    }
+    .card-title { font-size: 0.88rem; font-weight: 700; color: #0f172a; margin-bottom: 6px; }
+    .hint { font-size: 0.74rem; color: #64748b; margin-bottom: 7px; }
+    label { display: block; font-size: 0.77rem; font-weight: 600; margin-bottom: 3px; color: #334155; }
+    input[type="number"], input[type="file"], select {
+      width: 100%; padding: 5px 7px; border: 1px solid #cbd5e1;
+      border-radius: 6px; font-size: 0.79rem; background: #fff;
+    }
+    .layer-item { padding: 6px 0; border-top: 1px dashed #e2e8f0; }
+    .layer-item:first-of-type { border-top: none; padding-top: 0; }
+    .layer-head {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px;
+    }
+    .pill { font-size: 0.7rem; padding: 2px 7px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+    .pill-empty { background: #f1f5f9; color: #64748b; }
+    .pill-ok { background: #dcfce7; color: #166534; }
+    .pill-warn { background: #fef3c7; color: #92400e; }
+    .pill-err { background: #fee2e2; color: #991b1b; }
+    .layer-msg { font-size: 0.72rem; color: #475569; margin-top: 3px; }
+    .dbf-map-box {
+      margin-top: 6px; padding: 7px; background: #f8fafc;
+      border: 1px solid #e2e8f0; border-radius: 6px; display: none;
+    }
+    .dbf-map-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    }
+    .dbf-map-grid-2 {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+    }
+    .dbf-map-box label { font-size: 0.71rem; color: #64748b; margin-bottom: 2px; }
+    .dbf-map-box select { padding: 3px 5px; font-size: 0.74rem; }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
+    .file-row { display: flex; gap: 6px; align-items: center; }
+    .file-row input[type="file"] { flex: 1; }
+    .col-map-box {
+      margin-top: 6px; padding: 7px; background: #f8fafc;
+      border: 1px solid #e2e8f0; border-radius: 6px; display: none;
+    }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .stat-box {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px 8px;
+    }
+    .stat-label { font-size: 0.72rem; color: #64748b; }
+    .stat-val { font-size: 0.94rem; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    .stat-val.inner { color: #b91c1c; }
+    .stat-val.outer { color: #c2410c; }
+    .farm-summary-bar {
+      margin-top: 7px; padding: 6px 8px; background: #fefce8;
+      border: 1px solid #fde047; border-radius: 6px;
+      font-size: 0.76rem; color: #713f12; display: none;
+    }
+    button {
+      width: 100%; padding: 8px; border: none; border-radius: 6px;
+      font-weight: 600; font-size: 0.83rem; cursor: pointer; margin-top: 6px;
+    }
+    .btn-primary { background: #dc2626; color: #fff; }
+    .btn-primary:hover { background: #b91c1c; }
+    .btn-clear-sm {
+      width: auto; margin-top: 0; padding: 5px 9px; font-size: 0.74rem;
+      background: #e2e8f0; color: #334155;
+    }
+    .btn-clear-sm:hover { background: #cbd5e1; }
+    .btn-clear-all {
+      width: auto; margin-top: 0; padding: 5px 10px; font-size: 0.75rem;
+      background: #fee2e2; color: #991b1b; border: 1px solid #fecaca;
+    }
+    .btn-clear-all:hover { background: #fecaca; }
+    .btn-clear-run {
+      background: #e2e8f0; color: #334155;
+    }
+    .btn-clear-run:hover { background: #cbd5e1; }
+    .btn-dissolve { background: #7c3aed; color: #fff; }
+    .btn-dissolve:hover { background: #6d28d9; }
+    .btn-dissolve.active { background: #ea580c; color: #fff; }
+    .btn-kml { background: #2563eb; color: #fff; }
+    .btn-kml:hover { background: #1d4ed8; }
+    .btn-csv { background: #0f766e; color: #fff; font-size: 0.78rem; padding: 7px 4px; }
+    .btn-csv:hover { background: #0d5f59; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .union-box {
+      margin-top: 8px; padding: 8px; background: #eff6ff;
+      border: 1px solid #bfdbfe; border-radius: 6px;
+    }
+    .checkbox-row {
+      display: flex; align-items: flex-start; gap: 6px;
+      margin-top: 6px; font-size: 0.78rem; color: #334155; cursor: pointer;
+    }
+    .union-box .checkbox-row { margin-top: 0; color: #1e3a8a; font-weight: 600; }
+    .checkbox-row input { width: auto; margin-top: 2px; }
+    .tabs { display: flex; gap: 5px; margin-bottom: 6px; }
+    .tab-btn { flex: 1; margin-top: 0; padding: 6px 4px; font-size: 0.78rem; background: #e2e8f0; color: #334155; }
+    .tab-btn.active { background: #0f172a; color: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 5px 4px; text-align: left; }
+    th { background: #f1f5f9; position: sticky; top: 0; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .badge-1 { color: #b91c1c; font-weight: 700; }
+    .badge-2 { color: #c2410c; font-weight: 600; }
+    .badge-3 { color: #047857; font-weight: 600; }
+    .farm-badge-1 { color: #7e22ce; font-weight: 700; }
+    .farm-badge-2 { color: #a16207; font-weight: 700; }
+    .farm-badge-3 { color: #047857; font-weight: 600; }
+    #status { font-size: 0.78rem; color: #475569; margin-top: 6px; line-height: 1.4; }
+    .map-legend {
+      background: rgba(255, 255, 255, 0.94); padding: 8px 10px;
+      border-radius: 6px; border: 1px solid #cbd5e1;
+      font-size: 0.75rem; line-height: 1.65; color: #1e293b;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    .legend-dot {
+      display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+      margin-right: 6px; vertical-align: middle; border: 1.5px solid #fff;
+      box-shadow: 0 0 0 0.5px rgba(15, 23, 42, 0.25);
+    }
+    .custom-point-pane,
+    .custom-point-pane > svg {
+      pointer-events: none;
+    }
+    .custom-point-pane .leaflet-interactive {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <div class="top-bar">
+      <h2>ระบบสอบสวนและกำหนดเขตโรคระบาด</h2>
+      <button type="button" class="btn-clear-all" id="clearAllBtn" title="ลบ Shapefile และผลวิเคราะห์ทั้งหมดเพื่อเริ่มใหม่">
+        ล้างทั้งหมด (เริ่มใหม่)
+      </button>
+    </div>
+
+    <!-- ส่วนที่ 1: โหลดไฟล์ Shapefile พร้อมเลือกคอลัมน์ .dbf ได้เอง -->
+    <div class="card">
+      <div class="card-title">1. โหลดไฟล์ Shapefile (รองรับ UTF-8 / TIS-620 อัตโนมัติ)</div>
+      <div class="hint">กด Ctrl ค้างเลือกไฟล์ <b>.shp และ .dbf คู่กัน</b> (ปรับเลือกชื่อคอลัมน์ได้เองทันทีหลังโหลด)</div>
+
+      <!-- ขอบเขตตำบล -->
+      <div class="layer-item">
+        <div class="layer-head">
+          <label style="margin:0;">ขอบเขตตำบล (Polygon)</label>
+          <span class="pill pill-empty" id="pill-subdistrict">ยังไม่โหลด</span>
+        </div>
+        <input type="file" id="shp-subdistrict" multiple accept=".shp,.dbf,.shx,.prj,.cpg" />
+        <div class="layer-msg" id="msg-subdistrict"></div>
+        <div class="dbf-map-box" id="dbf-map-subdistrict">
+          <div class="dbf-map-grid">
+            <div>
+              <label for="sub-col-tambon">คอลัมน์ตำบล</label>
+              <select id="sub-col-tambon"></select>
+            </div>
+            <div>
+              <label for="sub-col-amphoe">คอลัมน์อำเภอ</label>
+              <select id="sub-col-amphoe"></select>
+            </div>
+            <div>
+              <label for="sub-col-province">คอลัมน์จังหวัด</label>
+              <select id="sub-col-province"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- พิกัดหมู่บ้าน -->
+      <div class="layer-item">
+        <div class="layer-head">
+          <label style="margin:0;">พิกัดหมู่บ้าน (Point)</label>
+          <span class="pill pill-empty" id="pill-village">ยังไม่โหลด</span>
+        </div>
+        <input type="file" id="shp-village" multiple accept=".shp,.dbf,.shx,.prj,.cpg" />
+        <div class="layer-msg" id="msg-village"></div>
+        <div class="dbf-map-box" id="dbf-map-village">
+          <div class="dbf-map-grid-2" style="margin-bottom: 5px;">
+            <div>
+              <label for="vil-col-name">คอลัมน์ชื่อหมู่บ้าน</label>
+              <select id="vil-col-name"></select>
+            </div>
+            <div>
+              <label for="vil-col-moo">คอลัมน์หมู่ที่</label>
+              <select id="vil-col-moo"></select>
+            </div>
+          </div>
+          <div class="dbf-map-grid">
+            <div>
+              <label for="vil-col-tambon">ตำบล</label>
+              <select id="vil-col-tambon"></select>
+            </div>
+            <div>
+              <label for="vil-col-amphoe">อำเภอ</label>
+              <select id="vil-col-amphoe"></select>
+            </div>
+            <div>
+              <label for="vil-col-province">จังหวัด</label>
+              <select id="vil-col-province"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- แผนที่จังหวัด Offline -->
+      <div class="layer-item">
+        <div class="layer-head">
+          <label style="margin:0;">แผนที่จังหวัดสำหรับโหมด Offline (ไม่บังคับ)</label>
+          <span class="pill pill-empty" id="pill-province">ยังไม่โหลด</span>
+        </div>
+        <input type="file" id="shp-province" multiple accept=".shp,.dbf,.shx,.prj,.cpg" />
+        <div class="layer-msg" id="msg-province"></div>
+        <div class="dbf-map-box" id="dbf-map-province">
+          <label for="prv-col-name">คอลัมน์ชื่อจังหวัด</label>
+          <select id="prv-col-name"></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- ส่วนที่ 2: อัปโหลด CSV ทั้ง 2 ชุด -->
+    <div class="card">
+      <div class="card-title">2. เลือกไฟล์พิกัด CSV และกำหนดรัศมี</div>
+
+      <div class="layer-item">
+        <label for="csvFile">CSV 1: ฟาร์มที่เกิดโรค (บังคับ) — กี่คอลัมน์ก็ได้</label>
+        <input type="file" id="csvFile" accept=".csv" />
+        <div class="col-map-box" id="csvColMap">
+          <div class="row">
+            <div>
+              <label for="latColSelect">Latitude (Y)</label>
+              <select id="latColSelect"></select>
+            </div>
+            <div>
+              <label for="lonColSelect">Longitude (X)</label>
+              <select id="lonColSelect"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer-item">
+        <label for="farmsCsvFile">CSV 2: ข้อมูลฟาร์มทั้งหมดในพื้นที่ (ไม่บังคับ)</label>
+        <div class="file-row">
+          <input type="file" id="farmsCsvFile" accept=".csv" />
+          <button type="button" class="btn-clear-sm" id="clearFarmsBtn" title="ล้างไฟล์ CSV 2">ล้าง</button>
+        </div>
+        <div class="col-map-box" id="farmsColMap">
+          <div class="row">
+            <div>
+              <label for="farmsLatColSelect">Latitude ฟาร์ม (Y)</label>
+              <select id="farmsLatColSelect"></select>
+            </div>
+            <div>
+              <label for="farmsLonColSelect">Longitude ฟาร์ม (X)</label>
+              <select id="farmsLonColSelect"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 8px;">
+        <div>
+          <label for="innerKm">วงใน (กม.)</label>
+          <input type="number" id="innerKm" value="5" step="0.5" min="0.5" />
+        </div>
+        <div>
+          <label for="outerKm">วงนอก (กม.)</label>
+          <input type="number" id="outerKm" value="10" step="0.5" min="1" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div style="flex: 2.2;">
+          <button class="btn-primary" id="runBtn">วิเคราะห์และวาดแผนที่</button>
+        </div>
+        <div style="flex: 1;">
+          <button type="button" class="btn-clear-run" id="clearAnalysisBtn" title="ล้างผลวิเคราะห์และ CSV แต่เก็บ Shapefile ไว้">
+            ล้างผล / CSV
+          </button>
+        </div>
+      </div>
+      <div id="status">พร้อมใช้งาน</div>
+    </div>
+
+    <!-- สรุปพื้นที่และสถิติฟาร์ม -->
+    <div class="card" id="areaStatsCard" style="display: none;">
+      <div class="card-title">สรุปพื้นที่ (ตร.กม. - WGS84)</div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label" id="lblInnerArea">พื้นที่วงใน (Dissolve)</div>
+          <div class="stat-val inner" id="valInnerArea">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" id="lblOuterArea">พื้นที่วงนอกรวม (Dissolve)</div>
+          <div class="stat-val outer" id="valOuterArea">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">เฉพาะวงแหวนรอบนอก</div>
+          <div class="stat-val" id="valRingArea">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">รวมพื้นที่ตำบลในรัศมี</div>
+          <div class="stat-val" id="valSubdistrictArea">-</div>
+        </div>
+      </div>
+      <div class="farm-summary-bar" id="farmStatsBar"></div>
+    </div>
+
+    <!-- ส่วนที่ 3: Dissolve, Union ฟาร์ม และ Export -->
+    <div class="card">
+      <div class="card-title">3. จัดการวงรัศมี ฟาร์มเฝ้าระวัง และส่งออกข้อมูล</div>
+      <button class="btn-dissolve" id="dissolveBtn" disabled>Dissolve วงรัศมี (รวมวงที่ซ้อนทับ)</button>
+
+      <div class="union-box">
+        <label class="checkbox-row">
+          <input type="checkbox" id="unionFarmsChk" disabled />
+          <span id="unionFarmsLabel">Union ตัดฟาร์มนอกรัศมี 10 กม. ออก (แสดงเฉพาะฟาร์มในรัศมี)</span>
+        </label>
+      </div>
+
+      <button class="btn-kml" id="exportKmlBtn" disabled>Export KML (สำหรับ Google My Maps)</button>
+      <label class="checkbox-row">
+        <input type="checkbox" id="kmlIncludeAreas" checked />
+        รวมขอบเขตตำบลในรัศมีลงในไฟล์ KML ด้วย
+      </label>
+
+      <div class="row">
+        <div><button class="btn-csv" id="exportAreaCsvBtn" disabled>CSV ตำบล</button></div>
+        <div><button class="btn-csv" id="exportVillageCsvBtn" disabled>CSV หมู่บ้าน</button></div>
+        <div><button class="btn-csv" id="exportFarmCsvBtn" disabled>CSV ฟาร์ม</button></div>
+      </div>
+    </div>
+
+    <!-- ส่วนที่ 4: ตารางสรุป 3 แท็บ -->
+    <div class="card" style="flex: 1; display: flex; flex-direction: column; min-height: 230px;">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabAreas">ตำบล (<span id="areaCount">0</span>)</button>
+        <button class="tab-btn" id="tabVillages">หมู่บ้าน (<span id="villageCount">0</span>)</button>
+        <button class="tab-btn" id="tabFarms">ฟาร์ม (<span id="farmCount">0</span>)</button>
+      </div>
+
+      <div id="areaTableWrap" style="overflow-y: auto; flex: 1;">
+        <table>
+          <thead>
+            <tr><th>เขต</th><th>ตำบล</th><th>อำเภอ</th><th>จังหวัด</th><th class="num">ตร.กม.</th></tr>
+          </thead>
+          <tbody id="summaryBody"></tbody>
+        </table>
+      </div>
+
+      <div id="villageTableWrap" style="overflow-y: auto; flex: 1; display: none;">
+        <table>
+          <thead>
+            <tr><th>เขต</th><th>หมู่บ้าน</th><th>หมู่</th><th>ตำบล/อำเภอ</th><th class="num">ระยะ (กม.)</th></tr>
+          </thead>
+          <tbody id="villageBody"></tbody>
+        </table>
+      </div>
+
+      <div id="farmTableWrap" style="overflow-y: auto; flex: 1; display: none;">
+        <table>
+          <thead>
+            <tr><th>สถานะ</th><th>รหัส / ชื่อฟาร์ม</th><th>ใกล้จุด</th><th class="num">ระยะ (กม.)</th></tr>
+          </thead>
+          <tbody id="farmBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="/assets/leaflet.js"></script>
+  <script>
+    const map = L.map("map", { preferCanvas: true }).setView([13.2, 100.8], 6);
+
+    function createPointPane(name, zIndex) {
+      const pane = map.createPane(name);
+      pane.style.zIndex = zIndex;
+      pane.classList.add("custom-point-pane");
+      return L.svg({ pane: name });
+    }
+    const villageRenderer = createPointPane("villagePane", 610);
+    const farmRenderer = createPointPane("farmPane", 620);
+    const pointRenderer = createPointPane("pointPane", 630);
+
+    const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    });
+    const satellite = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: "&copy; Esri" }
+    );
+    const offlineBase = L.layerGroup();
+
+    if (navigator.onLine) {
+      osm.addTo(map);
+    } else {
+      offlineBase.addTo(map);
+    }
+
+    const contextLayer = L.featureGroup().addTo(map);
+    const affectedAreaLayer = L.featureGroup().addTo(map);
+    const zoneLayer = L.featureGroup().addTo(map);
+    const villageLayer = L.featureGroup().addTo(map);
+    const farmLayer = L.featureGroup().addTo(map);
+    const pointLayer = L.featureGroup().addTo(map);
+
+    L.control.layers(
+      {
+        "แผนที่ถนน (OSM)": osm,
+        "ภาพถ่ายดาวเทียม": satellite,
+        "แผนที่ Offline (Shapefile จังหวัด)": offlineBase
+      },
+      {
+        "เส้นขอบตำบลข้างเคียง": contextLayer,
+        "ตำบลในรัศมี": affectedAreaLayer,
+        "วงรัศมีวงใน / วงนอก": zoneLayer,
+        "จุดหมู่บ้านในรัศมี": villageLayer,
+        "ฟาร์มทั้งหมด / เฝ้าระวัง (CSV 2)": farmLayer,
+        "จุดเกิดโรค (CSV 1)": pointLayer
+      }
+    ).addTo(map);
+
+    const legend = L.control({ position: "bottomright" });
+    legend.onAdd = () => {
+      const div = L.DomUtil.create("div", "map-legend");
+      div.innerHTML = `
+        <div><span class="legend-dot" style="background:#dc2626; border-color:#ffffff;"></span>จุดเกิดโรค (CSV 1)</div>
+        <div><span class="legend-dot" style="background:#9333ea; border-color:#ffffff;"></span>ฟาร์มในวงใน (เสี่ยงสูง)</div>
+        <div><span class="legend-dot" style="background:#facc15; border-color:#1e293b;"></span>ฟาร์มในวงนอก (เฝ้าระวัง)</div>
+        <div><span class="legend-dot" style="background:#10b981; border-color:#ffffff;"></span>ฟาร์มนอกรัศมี</div>
+        <div><span class="legend-dot" style="background:#2563eb; border-color:#ffffff;"></span>หมู่บ้านในรัศมี</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    async function loadOfflineBasemap() {
+      try {
+        const res = await fetch("/api/basemap");
+        const fc = await res.json();
+        offlineBase.clearLayers();
+        if (fc.features && fc.features.length > 0) {
+          L.geoJSON(fc, {
+            style: { color: "#64748b", weight: 1, fillColor: "#f8fafc", fillOpacity: 1 },
+            onEachFeature: (f, layer) => {
+              if (f.properties?.province) {
+                layer.bindTooltip(f.properties.province, { sticky: true });
+              }
+            }
+          }).addTo(offlineBase);
+        }
+      } catch (_) {}
+    }
+
+    function setPill(type, cls, text) {
+      const el = document.getElementById(`pill-${type}`);
+      el.className = `pill ${cls}`;
+      el.textContent = text;
+    }
+
+    function fillDbfSelect(selectId, columns, selectedVal) {
+      const sel = document.getElementById(selectId);
+      const opts = [
+        `<option value="">(ไม่ใช้)</option>`,
+        ...columns.map((c) => `<option value="${htmlEsc(c)}">${htmlEsc(c)}</option>`)
+      ].join("");
+      sel.innerHTML = opts;
+      sel.value = selectedVal || "";
+    }
+
+    function populateDbfMapper(type, columns, mapping) {
+      const box = document.getElementById(`dbf-map-${type}`);
+      if (!columns || !columns.length) {
+        box.style.display = "none";
+        return;
+      }
+      if (type === "subdistrict") {
+        fillDbfSelect("sub-col-tambon", columns, mapping?.tambon_col);
+        fillDbfSelect("sub-col-amphoe", columns, mapping?.amphoe_col);
+        fillDbfSelect("sub-col-province", columns, mapping?.province_col);
+      } else if (type === "village") {
+        fillDbfSelect("vil-col-name", columns, mapping?.name_col);
+        fillDbfSelect("vil-col-moo", columns, mapping?.moo_col);
+        fillDbfSelect("vil-col-tambon", columns, mapping?.tambon_col);
+        fillDbfSelect("vil-col-amphoe", columns, mapping?.amphoe_col);
+        fillDbfSelect("vil-col-province", columns, mapping?.province_col);
+      } else if (type === "province") {
+        fillDbfSelect("prv-col-name", columns, mapping?.name_col);
+      }
+      box.style.display = "block";
+    }
+
+    async function sendDbfMapping(type) {
+      let body = {};
+      if (type === "subdistrict") {
+        body = {
+          tambon_col: document.getElementById("sub-col-tambon").value || null,
+          amphoe_col: document.getElementById("sub-col-amphoe").value || null,
+          province_col: document.getElementById("sub-col-province").value || null
+        };
+      } else if (type === "village") {
+        body = {
+          name_col: document.getElementById("vil-col-name").value || null,
+          moo_col: document.getElementById("vil-col-moo").value || null,
+          tambon_col: document.getElementById("vil-col-tambon").value || null,
+          amphoe_col: document.getElementById("vil-col-amphoe").value || null,
+          province_col: document.getElementById("vil-col-province").value || null
+        };
+      } else if (type === "province") {
+        body = {
+          name_col: document.getElementById("prv-col-name").value || null
+        };
+      }
+
+      try {
+        const res = await fetch(`/api/mapping/${type}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById(`msg-${type}`).textContent =
+          `${data.sample} (อัปเดตคอลัมน์แล้ว — กดวิเคราะห์ใหม่เพื่ออัปเดตตาราง)`;
+        if (type === "province") await loadOfflineBasemap();
+      } catch (_) {}
+    }
+
+    ["sub-col-tambon", "sub-col-amphoe", "sub-col-province"].forEach((id) =>
+      document.getElementById(id).addEventListener("change", () => sendDbfMapping("subdistrict"))
+    );
+    ["vil-col-name", "vil-col-moo", "vil-col-tambon", "vil-col-amphoe", "vil-col-province"].forEach((id) =>
+      document.getElementById(id).addEventListener("change", () => sendDbfMapping("village"))
+    );
+    document.getElementById("prv-col-name").addEventListener("change", () => sendDbfMapping("province"));
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const st = await res.json();
+        if (st.subdistrict_count > 0) {
+          setPill("subdistrict", "pill-ok", `${st.subdistrict_count.toLocaleString()} ตำบล`);
+          document.getElementById("msg-subdistrict").textContent =
+            `${st.subdistrict_file || ""} [${st.subdistrict_encoding}]`;
+          populateDbfMapper("subdistrict", st.subdistrict_columns, st.subdistrict_mapping);
+        }
+        if (st.village_count > 0) {
+          setPill("village", "pill-ok", `${st.village_count.toLocaleString()} หมู่บ้าน`);
+          document.getElementById("msg-village").textContent =
+            `${st.village_file || ""} [${st.village_encoding}]`;
+          populateDbfMapper("village", st.village_columns, st.village_mapping);
+        }
+        if (st.province_count > 0) {
+          setPill("province", "pill-ok", `${st.province_count.toLocaleString()} จังหวัด`);
+          document.getElementById("msg-province").textContent =
+            `${st.province_file || ""} [${st.province_encoding}]`;
+          populateDbfMapper("province", st.province_columns, st.province_mapping);
+          await loadOfflineBasemap();
+        }
+      } catch (_) {}
+    }
+    refreshStatus();
+
+    function bindShapefileUpload(type, unitLabel) {
+      const input = document.getElementById(`shp-${type}`);
+      const msgEl = document.getElementById(`msg-${type}`);
+
+      input.addEventListener("change", async () => {
+        if (!input.files.length) return;
+        const formData = new FormData();
+        for (const file of input.files) {
+          formData.append("files", file, file.name);
+        }
+
+        setPill(type, "pill-warn", "กำลังโหลด...");
+        msgEl.textContent = "กำลังส่งไฟล์เข้า Rust และถอดรหัสภาษาไทย...";
+
+        try {
+          const res = await fetch(`/api/upload/${type}`, { method: "POST", body: formData });
+          if (!res.ok) throw new Error(await res.text());
+          const data = await res.json();
+
+          populateDbfMapper(type, data.columns, data.mapping);
+          if (data.warning) {
+            setPill(type, "pill-warn", `${data.count.toLocaleString()} ${unitLabel} (เตือน)`);
+            msgEl.textContent = `⚠ ${data.warning} | [${data.encoding}] ${data.sample}`;
+          } else {
+            setPill(type, "pill-ok", `${data.count.toLocaleString()} ${unitLabel}`);
+            msgEl.textContent = `${data.filename} [${data.encoding}] — ${data.sample}`;
+          }
+          if (type === "province") await loadOfflineBasemap();
+        } catch (err) {
+          setPill(type, "pill-err", "โหลดไม่สำเร็จ");
+          msgEl.textContent = err.message;
+        }
+      });
+    }
+
+    bindShapefileUpload("subdistrict", "ตำบล");
+    bindShapefileUpload("village", "หมู่บ้าน");
+    bindShapefileUpload("province", "จังหวัด");
+
+    const LAT_CANDIDATES = ["lat", "latitude", "y", "lat_dd", "y_coor", "y_coord", "ละติจูด", "พิกัด_y", "พิกัด y"];
+    const LON_CANDIDATES = ["lon", "lng", "long", "longitude", "x", "lon_dd", "x_coor", "x_coord", "ลองจิจูด", "พิกัด_x", "พิกัด x"];
+
+    function parseCsvHeaderLine(text) {
+      const clean = text.replace(/^\uFEFF/, "");
+      const firstLine = clean.split(/\r?\n/)[0] || "";
+      const cols = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < firstLine.length; i++) {
+        const ch = firstLine[i];
+        if (ch === '"') {
+          if (inQuotes && firstLine[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === "," && !inQuotes) {
+          cols.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.length > 0 || cols.length > 0) cols.push(cur.trim());
+      return cols.filter((c) => c.length > 0);
+    }
+
+    function bindCsvColumnPicker(fileEl, boxEl, latSel, lonSel) {
+      fileEl.addEventListener("change", async () => {
+        if (!fileEl.files.length) {
+          boxEl.style.display = "none";
+          return;
+        }
+        const chunk = await fileEl.files[0].slice(0, 8192).text();
+        const headers = parseCsvHeaderLine(chunk);
+        if (!headers.length) {
+          boxEl.style.display = "none";
+          return;
+        }
+        const opts = headers.map((h) => `<option value="${htmlEsc(h)}">${htmlEsc(h)}</option>`).join("");
+        latSel.innerHTML = opts;
+        lonSel.innerHTML = opts;
+
+        const autoLat = headers.find((h) => LAT_CANDIDATES.includes(h.toLowerCase()));
+        const autoLon = headers.find((h) => LON_CANDIDATES.includes(h.toLowerCase()));
+        if (autoLat) latSel.value = autoLat;
+        if (autoLon) lonSel.value = autoLon;
+        else if (headers.length >= 2 && latSel.selectedIndex === 0) lonSel.selectedIndex = 1;
+
+        boxEl.style.display = "block";
+      });
+    }
+
+    const csvInput = document.getElementById("csvFile");
+    const csvColMap = document.getElementById("csvColMap");
+    const latColSelect = document.getElementById("latColSelect");
+    const lonColSelect = document.getElementById("lonColSelect");
+    bindCsvColumnPicker(csvInput, csvColMap, latColSelect, lonColSelect);
+
+    const farmsCsvInput = document.getElementById("farmsCsvFile");
+    const farmsColMap = document.getElementById("farmsColMap");
+    const farmsLatColSelect = document.getElementById("farmsLatColSelect");
+    const farmsLonColSelect = document.getElementById("farmsLonColSelect");
+    bindCsvColumnPicker(farmsCsvInput, farmsColMap, farmsLatColSelect, farmsLonColSelect);
+
+    document.getElementById("clearFarmsBtn").addEventListener("click", () => {
+      farmsCsvInput.value = "";
+      farmsColMap.style.display = "none";
+      farmsLatColSelect.innerHTML = "";
+      farmsLonColSelect.innerHTML = "";
+    });
+
+    const tabConfig = [
+      { btn: document.getElementById("tabAreas"), wrap: document.getElementById("areaTableWrap") },
+      { btn: document.getElementById("tabVillages"), wrap: document.getElementById("villageTableWrap") },
+      { btn: document.getElementById("tabFarms"), wrap: document.getElementById("farmTableWrap") }
+    ];
+    tabConfig.forEach((item, activeIdx) => {
+      item.btn.addEventListener("click", () => {
+        tabConfig.forEach((other, idx) => {
+          other.btn.classList.toggle("active", idx === activeIdx);
+          other.wrap.style.display = idx === activeIdx ? "block" : "none";
+        });
+      });
+    });
+
+    let lastData = null;
+    let isDissolved = false;
+    const dissolveBtn = document.getElementById("dissolveBtn");
+    const unionFarmsChk = document.getElementById("unionFarmsChk");
+
+    // ฟังก์ชันล้างผลวิเคราะห์และ CSV โดยไม่ต้องรีเฟรชหน้าเว็บ
+    function clearAnalysis(keepStatusMsg) {
+      csvInput.value = "";
+      csvColMap.style.display = "none";
+      latColSelect.innerHTML = "";
+      lonColSelect.innerHTML = "";
+
+      farmsCsvInput.value = "";
+      farmsColMap.style.display = "none";
+      farmsLatColSelect.innerHTML = "";
+      farmsLonColSelect.innerHTML = "";
+
+      contextLayer.clearLayers();
+      affectedAreaLayer.clearLayers();
+      zoneLayer.clearLayers();
+      villageLayer.clearLayers();
+      farmLayer.clearLayers();
+      pointLayer.clearLayers();
+      map.closePopup();
+      map.setView([13.2, 100.8], 6);
+
+      lastData = null;
+      isDissolved = false;
+      dissolveBtn.disabled = true;
+      dissolveBtn.classList.remove("active");
+      dissolveBtn.textContent = "Dissolve วงรัศมี (รวมวงที่ซ้อนทับ)";
+
+      unionFarmsChk.checked = false;
+      unionFarmsChk.disabled = true;
+      document.getElementById("unionFarmsLabel").textContent =
+        "Union ตัดฟาร์มนอกรัศมี 10 กม. ออก (แสดงเฉพาะฟาร์มในรัศมี)";
+
+      document.getElementById("exportKmlBtn").disabled = true;
+      document.getElementById("exportAreaCsvBtn").disabled = true;
+      document.getElementById("exportVillageCsvBtn").disabled = true;
+      document.getElementById("exportFarmCsvBtn").disabled = true;
+
+      document.getElementById("areaStatsCard").style.display = "none";
+      document.getElementById("farmStatsBar").style.display = "none";
+
+      document.getElementById("areaCount").textContent = "0";
+      document.getElementById("villageCount").textContent = "0";
+      document.getElementById("farmCount").textContent = "0";
+      document.getElementById("summaryBody").innerHTML = "";
+      document.getElementById("villageBody").innerHTML = "";
+      document.getElementById("farmBody").innerHTML = "";
+
+      if (!keepStatusMsg) {
+        document.getElementById("status").textContent =
+          "ล้างผลวิเคราะห์และไฟล์ CSV แล้ว (Shapefile ที่โหลดไว้ยังคงอยู่)";
+      }
+    }
+
+    document.getElementById("clearAnalysisBtn").addEventListener("click", () => {
+      clearAnalysis(false);
+    });
+
+    // ล้างทุกอย่างทั้งฝั่งเซิร์ฟเวอร์ (Shapefile) และฝั่งหน้าเว็บโดยไม่ต้องรีเฟรช
+    document.getElementById("clearAllBtn").addEventListener("click", async () => {
+      try {
+        await fetch("/api/clear", { method: "POST" });
+      } catch (_) {}
+
+      ["subdistrict", "village", "province"].forEach((type) => {
+        document.getElementById(`shp-${type}`).value = "";
+        setPill(type, "pill-empty", "ยังไม่โหลด");
+        document.getElementById(`msg-${type}`).textContent = "";
+        document.getElementById(`dbf-map-${type}`).style.display = "none";
+      });
+
+      offlineBase.clearLayers();
+      clearAnalysis(true);
+      document.getElementById("status").textContent = "ล้างข้อมูลทั้งหมดเรียบร้อย พร้อมเริ่มงานใหม่";
+    });
+
+    dissolveBtn.addEventListener("click", () => {
+      if (!lastData) return;
+      isDissolved = !isDissolved;
+      dissolveBtn.classList.toggle("active", isDissolved);
+      dissolveBtn.textContent = isDissolved
+        ? "สถานะ: Dissolve แล้ว (คลิกเพื่อแยกวงกลม)"
+        : "Dissolve วงรัศมี (รวมวงที่ซ้อนทับ)";
+      renderZones(lastData);
+    });
+
+    unionFarmsChk.addEventListener("change", () => {
+      if (!lastData) return;
+      renderFarms(lastData);
+      renderFarmTable(lastData);
+    });
+
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      const statusEl = document.getElementById("status");
+      if (!csvInput.files.length) {
+        statusEl.textContent = "กรุณาเลือกไฟล์ CSV 1 (ฟาร์มที่เกิดโรค) ก่อนครับ";
+        return;
+      }
+
+      const csvText = await csvInput.files[0].text();
+      const innerKm = parseFloat(document.getElementById("innerKm").value) || 5;
+      const outerKm = parseFloat(document.getElementById("outerKm").value) || 10;
+
+      const payload = {
+        csv_text: csvText,
+        inner_km: innerKm,
+        outer_km: outerKm,
+        lat_col: latColSelect.value || null,
+        lon_col: lonColSelect.value || null
+      };
+
+      if (farmsCsvInput.files.length > 0) {
+        payload.farms_csv_text = await farmsCsvInput.files[0].text();
+        payload.farms_lat_col = farmsLatColSelect.value || null;
+        payload.farms_lon_col = farmsLonColSelect.value || null;
+      }
+
+      const t0 = performance.now();
+      statusEl.textContent = "กำลังประมวลผลแบบ Multi-core ใน Rust...";
+
+      try {
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(await res.text());
+
+        lastData = await res.json();
+        const elapsedMs = Math.round(performance.now() - t0);
+        const hasFarms = lastData.farm_summary.length > 0;
+
+        document.getElementById("unionFarmsLabel").textContent =
+          `Union ตัดฟาร์มนอกรัศมี ${lastData.stats.outer_km} กม. ออก (แสดงเฉพาะฟาร์มในรัศมี)`;
+        unionFarmsChk.disabled = !hasFarms;
+        if (!hasFarms) unionFarmsChk.checked = false;
+
+        renderMap(lastData);
+        renderTables(lastData);
+        renderAreaStats(lastData);
+
+        dissolveBtn.disabled = false;
+        document.getElementById("exportKmlBtn").disabled = false;
+        document.getElementById("exportAreaCsvBtn").disabled = lastData.summary.length === 0;
+        document.getElementById("exportVillageCsvBtn").disabled = lastData.village_summary.length === 0;
+        document.getElementById("exportFarmCsvBtn").disabled = !hasFarms;
+
+        const farmNote = hasFarms
+          ? ` | ฟาร์ม ${lastData.stats.farms_total} (ในรัศมี ${lastData.stats.farms_in_inner + lastData.stats.farms_in_outer_ring})`
+          : "";
+        const skipTotal = lastData.stats.skipped_rows + lastData.stats.farms_skipped_rows;
+        const skipNote = skipTotal > 0 ? ` (ข้ามแถวไม่สมบูรณ์ ${skipTotal})` : "";
+
+        statusEl.textContent =
+          `สำเร็จ (${elapsedMs} ms): ${lastData.points.features.length} จุดเกิดโรค | ${lastData.summary.length} ตำบล | ${lastData.village_summary.length} หมู่บ้าน${farmNote}${skipNote}`;
+      } catch (err) {
+        statusEl.textContent = "ผิดพลาด: " + err.message;
+      }
+    });
+
+    function fmtNum(n) {
+      return Number(n || 0).toLocaleString("th-TH", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function renderAreaStats(data) {
+      const s = data.stats;
+      document.getElementById("areaStatsCard").style.display = "block";
+      document.getElementById("lblInnerArea").textContent = `วงใน ${s.inner_km} กม. (Dissolve)`;
+      document.getElementById("lblOuterArea").textContent = `วงนอก ${s.outer_km} กม. (Dissolve)`;
+      document.getElementById("valInnerArea").textContent = `${fmtNum(s.inner_dissolved_km2)} ตร.กม.`;
+      document.getElementById("valOuterArea").textContent = `${fmtNum(s.outer_dissolved_km2)} ตร.กม.`;
+      document.getElementById("valRingArea").textContent = `${fmtNum(s.outer_ring_km2)} ตร.กม.`;
+      document.getElementById("valSubdistrictArea").textContent =
+        data.summary.length > 0 ? `${fmtNum(s.affected_subdistricts_km2)} ตร.กม.` : "ยังไม่โหลดตำบล";
+
+      const farmBar = document.getElementById("farmStatsBar");
+      if (s.farms_total > 0) {
+        const inZone = s.farms_in_inner + s.farms_in_outer_ring;
+        farmBar.style.display = "block";
+        farmBar.innerHTML =
+          `<b>ฟาร์มทั้งหมด (CSV 2): ${s.farms_total} ฟาร์ม</b> — ` +
+          `ในรัศมี ${s.outer_km} กม. รวม <b>${inZone}</b> (วงใน ${s.farms_in_inner}, วงนอก ${s.farms_in_outer_ring}) | ` +
+          `นอกรัศมี ${s.farms_outside}`;
+      } else {
+        farmBar.style.display = "none";
+      }
+    }
+
+    function renderZones(data) {
+      zoneLayer.clearLayers();
+      const outer = isDissolved ? data.outer_zones_dissolved : data.outer_zones;
+      const inner = isDissolved ? data.inner_zones_dissolved : data.inner_zones;
+
+      L.geoJSON(outer, {
+        style: { color: "#ea580c", weight: 2, dashArray: "6, 6", fillOpacity: 0.04 },
+        onEachFeature: (f, layer) => {
+          const p = f.properties;
+          layer.bindPopup(
+            `<b>รัศมี ${p.radius_km} กม.</b><br>${htmlEsc(p.case_id)}<br>พื้นที่: <b>${fmtNum(p.area_km2)} ตร.กม.</b>`
+          );
+        }
+      }).addTo(zoneLayer);
+
+      L.geoJSON(inner, {
+        style: { color: "#dc2626", weight: 2.5, fillColor: "#ef4444", fillOpacity: 0.1 },
+        onEachFeature: (f, layer) => {
+          const p = f.properties;
+          layer.bindPopup(
+            `<b>รัศมี ${p.radius_km} กม.</b><br>${htmlEsc(p.case_id)}<br>พื้นที่: <b>${fmtNum(p.area_km2)} ตร.กม.</b>`
+          );
+        }
+      }).addTo(zoneLayer);
+    }
+
+    function getFilteredFarmFeatures(data) {
+      const clip = unionFarmsChk.checked;
+      return clip
+        ? data.farms.features.filter((f) => f.properties.level <= 2)
+        : data.farms.features;
+    }
+
+    function getFilteredFarmSummary(data) {
+      const clip = unionFarmsChk.checked;
+      return clip
+        ? data.farm_summary.filter((f) => f.level <= 2)
+        : data.farm_summary;
+    }
+
+    function renderFarms(data) {
+      farmLayer.clearLayers();
+      const features = getFilteredFarmFeatures(data);
+      if (!features.length) return;
+
+      L.geoJSON({ type: "FeatureCollection", features }, {
+        pointToLayer: (feature, latlng) => {
+          const lvl = feature.properties.level;
+          let fillColor = "#10b981";
+          let color = "#ffffff";
+          let radius = 5.5;
+          if (lvl === 1) {
+            fillColor = "#9333ea";
+            color = "#ffffff";
+            radius = 6.5;
+          } else if (lvl === 2) {
+            fillColor = "#facc15";
+            color = "#1e293b";
+            radius = 6;
+          }
+          return L.circleMarker(latlng, {
+            pane: "farmPane",
+            renderer: farmRenderer,
+            radius,
+            fillColor,
+            color,
+            weight: 1.8,
+            fillOpacity: 0.95
+          });
+        },
+        onEachFeature: (f, layer) => {
+          const p = f.properties;
+          const extraHtml = (p.extra || [])
+            .map(([k, v]) => `<br>${htmlEsc(k)}: ${htmlEsc(v)}`)
+            .join("");
+          layer.bindTooltip(`${p.id}: ${p.name} (${p.distance_km} กม.)`, { direction: "top" });
+          layer.bindPopup(
+            `<b>${htmlEsc(p.id)}: ${htmlEsc(p.name)}</b>` +
+            `<br>สถานะ: <b>${htmlEsc(p.zone)}</b>` +
+            `<br>ห่าง ${htmlEsc(p.nearest_case)} ระยะ <b>${p.distance_km} กม.</b>` +
+            `<br>พิกัด: ${p.lat}, ${p.lon}` +
+            extraHtml
+          );
+        }
+      }).addTo(farmLayer);
+    }
+
+    function renderMap(data) {
+      contextLayer.clearLayers();
+      affectedAreaLayer.clearLayers();
+      villageLayer.clearLayers();
+      pointLayer.clearLayers();
+
+      L.geoJSON(data.context_areas, {
+        style: { color: "#64748b", weight: 0.9, fillOpacity: 0 },
+        onEachFeature: (f, layer) => {
+          const p = f.properties;
+          layer.bindPopup(
+            `ต.${htmlEsc(p.tambon)} อ.${htmlEsc(p.amphoe)} จ.${htmlEsc(p.province)}<br>พื้นที่: ${fmtNum(p.area_km2)} ตร.กม.`
+          );
+        }
+      }).addTo(contextLayer);
+
+      L.geoJSON(data.affected_areas, {
+        style: (feature) => {
+          const isInner = feature.properties.level === 1;
+          return {
+            color: isInner ? "#991b1b" : "#9a3412",
+            weight: 1.5,
+            fillColor: isInner ? "#fca5a5" : "#fed7aa",
+            fillOpacity: 0.3
+          };
+        },
+        onEachFeature: (f, layer) => {
+          const p = f.properties;
+          layer.bindPopup(
+            `<b>${htmlEsc(p.zone)}</b><br>ต.${htmlEsc(p.tambon)} อ.${htmlEsc(p.amphoe)}<br>จ.${htmlEsc(p.province)}<br>พื้นที่ตำบล: <b>${fmtNum(p.area_km2)} ตร.กม.</b>`
+          );
+        }
+      }).addTo(affectedAreaLayer);
+
+      renderZones(data);
+
+      L.geoJSON(data.affected_villages, {
+        pointToLayer: (feature, latlng) => {
+          const isInner = feature.properties.level === 1;
+          return L.circleMarker(latlng, {
+            pane: "villagePane",
+            renderer: villageRenderer,
+            radius: 4.8,
+            fillColor: isInner ? "#2563eb" : "#0ea5e9",
+            color: "#ffffff",
+            weight: 1.2,
+            fillOpacity: 0.95
+          });
+        },
+        onEachFeature: (f, layer) => {
+          const p = f.properties;
+          layer.bindTooltip(`บ้าน${p.village} หมู่ ${p.moo}`, { direction: "top" });
+          layer.bindPopup(
+            `<b>บ้าน${htmlEsc(p.village)} (หมู่ ${htmlEsc(p.moo)})</b><br>` +
+            `ต.${htmlEsc(p.tambon)} อ.${htmlEsc(p.amphoe)} จ.${htmlEsc(p.province)}<br>` +
+            `เขต: ${htmlEsc(p.zone)} (ห่าง ${htmlEsc(p.nearest_case)} ระยะ ${p.distance_km} กม.)`
+          );
+        }
+      }).addTo(villageLayer);
+
+      renderFarms(data);
+
+      L.geoJSON(data.points, {
+        pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+          pane: "pointPane",
+          renderer: pointRenderer,
+          radius: 7.5,
+          fillColor: "#dc2626",
+          color: "#ffffff",
+          weight: 2,
+          fillOpacity: 1
+        }),
+        onEachFeature: (f, layer) => {
+          const p = f.properties;
+          const extraHtml = (p.extra || [])
+            .map(([k, v]) => `<br>${htmlEsc(k)}: ${htmlEsc(v)}`)
+            .join("");
+          layer.bindTooltip(`${p.id}: ${p.name}`, { direction: "top" });
+          layer.bindPopup(
+            `<b>${htmlEsc(p.id)}: ${htmlEsc(p.name)}</b>` +
+            `<br>วันที่: ${htmlEsc(p.date)}` +
+            `<br>พิกัด: ${p.lat}, ${p.lon}` +
+            extraHtml
+          );
+        }
+      }).addTo(pointLayer);
+
+      if (zoneLayer.getLayers().length > 0) {
+        map.fitBounds(zoneLayer.getBounds(), { padding: [30, 30] });
+      }
+    }
+
+    function renderFarmTable(data) {
+      const list = getFilteredFarmSummary(data);
+      const total = data.farm_summary.length;
+      document.getElementById("farmCount").textContent =
+        unionFarmsChk.checked && total > 0 ? `${list.length}/${total}` : `${list.length}`;
+
+      document.getElementById("farmBody").innerHTML = list.map((f) => `
+        <tr>
+          <td class="farm-badge-${f.level}">${htmlEsc(f.zone)}</td>
+          <td><b>${htmlEsc(f.id)}</b> ${htmlEsc(f.name)}</td>
+          <td>${htmlEsc(f.nearest_case)}</td>
+          <td class="num">${f.distance_km}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderTables(data) {
+      document.getElementById("areaCount").textContent = data.summary.length;
+      document.getElementById("villageCount").textContent = data.village_summary.length;
+
+      document.getElementById("summaryBody").innerHTML = data.summary.map((r) => `
+        <tr>
+          <td class="badge-${r.level}">${htmlEsc(r.zone)}</td>
+          <td>${htmlEsc(r.tambon)}</td>
+          <td>${htmlEsc(r.amphoe)}</td>
+          <td>${htmlEsc(r.province)}</td>
+          <td class="num">${fmtNum(r.area_km2)}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("villageBody").innerHTML = data.village_summary.map((v) => `
+        <tr>
+          <td class="badge-${v.level}">${htmlEsc(v.zone)}</td>
+          <td>${htmlEsc(v.village)}</td>
+          <td>${htmlEsc(v.moo)}</td>
+          <td>${htmlEsc(v.tambon)} / ${htmlEsc(v.amphoe)}</td>
+          <td class="num">${v.distance_km}</td>
+        </tr>
+      `).join("");
+
+      renderFarmTable(data);
+    }
+
+    document.getElementById("exportAreaCsvBtn").addEventListener("click", () => {
+      if (!lastData?.summary.length) return;
+      const rows = [
+        ["เขต", "ตำบล", "อำเภอ", "จังหวัด", "พื้นที่(ตร.กม.)"],
+        ...lastData.summary.map((r) => [r.zone, r.tambon, r.amphoe, r.province, r.area_km2])
+      ];
+      downloadFile(
+        "\uFEFF" + rows.map((r) => r.map(csvEsc).join(",")).join("\n"),
+        "affected_subdistricts.csv",
+        "text/csv;charset=utf-8;"
+      );
+    });
+
+    document.getElementById("exportVillageCsvBtn").addEventListener("click", () => {
+      if (!lastData?.village_summary.length) return;
+      const rows = [
+        ["เขต", "หมู่บ้าน", "หมู่ที่", "ตำบล", "อำเภอ", "จังหวัด", "จุดเกิดโรคที่ใกล้สุด", "ระยะทาง(กม.)", "Lat", "Lon"],
+        ...lastData.village_summary.map((v) => [
+          v.zone, v.village, v.moo, v.tambon, v.amphoe, v.province,
+          v.nearest_case, v.distance_km, v.lat, v.lon
+        ])
+      ];
+      downloadFile(
+        "\uFEFF" + rows.map((r) => r.map(csvEsc).join(",")).join("\n"),
+        "affected_villages.csv",
+        "text/csv;charset=utf-8;"
+      );
+    });
+
+    document.getElementById("exportFarmCsvBtn").addEventListener("click", () => {
+      if (!lastData?.farm_summary.length) return;
+      const list = getFilteredFarmSummary(lastData);
+      const extraCols = lastData.farm_extra_headers || [];
+      const header = ["สถานะเขต", "รหัสฟาร์ม", "ชื่อฟาร์ม", "วันที่", "จุดเกิดโรคที่ใกล้สุด", "ระยะทาง(กม.)", "Lat", "Lon", ...extraCols];
+      const rows = list.map((f) => {
+        const extraMap = Object.fromEntries(f.extra || []);
+        return [
+          f.zone, f.id, f.name, f.date, f.nearest_case, f.distance_km, f.lat, f.lon,
+          ...extraCols.map((col) => extraMap[col] ?? "")
+        ];
+      });
+      const fname = unionFarmsChk.checked
+        ? `farms_within_${lastData.stats.outer_km}km.csv`
+        : "farms_all_evaluated.csv";
+      downloadFile(
+        "\uFEFF" + [header, ...rows].map((r) => r.map(csvEsc).join(",")).join("\n"),
+        fname,
+        "text/csv;charset=utf-8;"
+      );
+    });
+
+    document.getElementById("exportKmlBtn").addEventListener("click", () => {
+      if (!lastData) return;
+      const includeAreas = document.getElementById("kmlIncludeAreas").checked;
+      const clipFarms = unionFarmsChk.checked;
+      const filename = isDissolved
+        ? "outbreak_zones_dissolved_mymaps.kml"
+        : "outbreak_zones_mymaps.kml";
+      downloadFile(
+        buildKml(lastData, includeAreas, isDissolved, clipFarms),
+        filename,
+        "application/vnd.google-earth.kml+xml;charset=utf-8;"
+      );
+    });
+
+    function buildKml(data, includeAreas, useDissolved, clipFarms) {
+      const innerFc = useDissolved ? data.inner_zones_dissolved : data.inner_zones;
+      const outerFc = useDissolved ? data.outer_zones_dissolved : data.outer_zones;
+      const suffix = useDissolved ? " (Dissolve)" : "";
+      const farmFeatures = clipFarms
+        ? data.farms.features.filter((f) => f.properties.level <= 2)
+        : data.farms.features;
+
+      const lines = [
+        `<?xml version="1.0" encoding="UTF-8"?>`,
+        `<kml xmlns="http://www.opengis.net/kml/2.2">`,
+        `<Document>`,
+        `  <name>เขตควบคุมและเฝ้าระวังโรคระบาด${suffix}</name>`,
+        `  <Style id="st-case"><IconStyle><color>ff2626dc</color><scale>1.2</scale><Icon><href>http://maps.google.com/mapfiles/kml/paddle/red-circle.png</href></Icon></IconStyle></Style>`,
+        `  <Style id="st-inner"><LineStyle><color>ff2626dc</color><width>2.5</width></LineStyle><PolyStyle><color>332626dc</color></PolyStyle></Style>`,
+        `  <Style id="st-outer"><LineStyle><color>ff0c58ea</color><width>2</width></LineStyle><PolyStyle><color>220c58ea</color></PolyStyle></Style>`,
+        `  <Style id="st-vil-1"><IconStyle><color>ffeb6325</color><scale>0.75</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>`,
+        `  <Style id="st-vil-2"><IconStyle><color>ffe9a50e</color><scale>0.65</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>`,
+        `  <Style id="st-farm-1"><IconStyle><color>ffea3393</color><scale>0.95</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_square.png</href></Icon></IconStyle></Style>`,
+        `  <Style id="st-farm-2"><IconStyle><color>ff15ccfa</color><scale>0.85</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_square.png</href></Icon></IconStyle></Style>`,
+        `  <Style id="st-farm-3"><IconStyle><color>ff81b910</color><scale>0.75</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_square.png</href></Icon></IconStyle></Style>`,
+        `  <Style id="st-area-1"><LineStyle><color>ff1b1b99</color><width>1.5</width></LineStyle><PolyStyle><color>40a5a5fc</color></PolyStyle></Style>`,
+        `  <Style id="st-area-2"><LineStyle><color>ff12349a</color><width>1.2</width></LineStyle><PolyStyle><color>35aad7fe</color></PolyStyle></Style>`
+      ];
+
+      lines.push(`  <Folder><name>จุดเกิดโรค</name>`);
+      for (const f of data.points.features) {
+        const p = f.properties;
+        const [lon, lat] = f.geometry.coordinates;
+        const extraDesc = (p.extra || []).map(([k, v]) => `${k}: ${v}`).join(" | ");
+        const desc = `วันที่: ${p.date} | พิกัด: ${p.lat}, ${p.lon}${extraDesc ? " | " + extraDesc : ""}`;
+        lines.push(`    <Placemark>`);
+        lines.push(`      <name>${xmlEsc(p.id + " " + p.name)}</name>`);
+        lines.push(`      <description>${xmlEsc(desc)}</description>`);
+        lines.push(`      <styleUrl>#st-case</styleUrl>`);
+        lines.push(`      <Point><coordinates>${lon},${lat},0</coordinates></Point>`);
+        lines.push(`    </Placemark>`);
+      }
+      lines.push(`  </Folder>`);
+
+      lines.push(`  <Folder><name>รัศมีวงใน${suffix}</name>`);
+      for (const f of innerFc.features) {
+        const p = f.properties;
+        lines.push(`    <Placemark>`);
+        lines.push(`      <name>${xmlEsc(`รัศมี ${p.radius_km} กม. (${p.case_id})`)}</name>`);
+        lines.push(`      <description>${xmlEsc(`พื้นที่: ${fmtNum(p.area_km2)} ตร.กม.`)}</description>`);
+        lines.push(`      <styleUrl>#st-inner</styleUrl>`);
+        lines.push(`      ${geojsonToKmlGeom(f.geometry)}`);
+        lines.push(`    </Placemark>`);
+      }
+      lines.push(`  </Folder>`);
+
+      lines.push(`  <Folder><name>รัศมีวงนอก${suffix}</name>`);
+      for (const f of outerFc.features) {
+        const p = f.properties;
+        lines.push(`    <Placemark>`);
+        lines.push(`      <name>${xmlEsc(`รัศมี ${p.radius_km} กม. (${p.case_id})`)}</name>`);
+        lines.push(`      <description>${xmlEsc(`พื้นที่: ${fmtNum(p.area_km2)} ตร.กม.`)}</description>`);
+        lines.push(`      <styleUrl>#st-outer</styleUrl>`);
+        lines.push(`      ${geojsonToKmlGeom(f.geometry)}`);
+        lines.push(`    </Placemark>`);
+      }
+      lines.push(`  </Folder>`);
+
+      if (farmFeatures.length > 0) {
+        const farmFolderName = clipFarms
+          ? `ฟาร์มในรัศมี (Union <= ${data.stats.outer_km} กม.)`
+          : `ฟาร์มทั้งหมดในพื้นที่`;
+        lines.push(`  <Folder><name>${xmlEsc(farmFolderName)}</name>`);
+        for (const f of farmFeatures) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const extraDesc = (p.extra || []).map(([k, v]) => `${k}: ${v}`).join(" | ");
+          const desc = `${p.zone} | ห่าง ${p.nearest_case} ${p.distance_km} กม. | พิกัด: ${p.lat}, ${p.lon}${extraDesc ? " | " + extraDesc : ""}`;
+          lines.push(`    <Placemark>`);
+          lines.push(`      <name>${xmlEsc(p.id + " " + p.name)}</name>`);
+          lines.push(`      <description>${xmlEsc(desc)}</description>`);
+          lines.push(`      <styleUrl>#st-farm-${p.level}</styleUrl>`);
+          lines.push(`      <Point><coordinates>${lon},${lat},0</coordinates></Point>`);
+          lines.push(`    </Placemark>`);
+        }
+        lines.push(`  </Folder>`);
+      }
+
+      if (data.affected_villages.features.length > 0) {
+        lines.push(`  <Folder><name>หมู่บ้านในรัศมี</name>`);
+        for (const f of data.affected_villages.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          lines.push(`    <Placemark>`);
+          lines.push(`      <name>${xmlEsc(`บ้าน${p.village} หมู่ ${p.moo}`)}</name>`);
+          lines.push(`      <description>${xmlEsc(`${p.zone} | ห่าง ${p.nearest_case} ${p.distance_km} กม. | ต.${p.tambon} อ.${p.amphoe} จ.${p.province}`)}</description>`);
+          lines.push(`      <styleUrl>#st-vil-${p.level}</styleUrl>`);
+          lines.push(`      <Point><coordinates>${lon},${lat},0</coordinates></Point>`);
+          lines.push(`    </Placemark>`);
+        }
+        lines.push(`  </Folder>`);
+      }
+
+      if (includeAreas && data.affected_areas.features.length > 0) {
+        lines.push(`  <Folder><name>ตำบลในรัศมี</name>`);
+        for (const f of data.affected_areas.features) {
+          const p = f.properties;
+          lines.push(`    <Placemark>`);
+          lines.push(`      <name>${xmlEsc(`ต.${p.tambon} อ.${p.amphoe} จ.${p.province}`)}</name>`);
+          lines.push(`      <description>${xmlEsc(`${p.zone} | พื้นที่ตำบล: ${fmtNum(p.area_km2)} ตร.กม.`)}</description>`);
+          lines.push(`      <styleUrl>#st-area-${p.level}</styleUrl>`);
+          lines.push(`      ${geojsonToKmlGeom(f.geometry)}`);
+          lines.push(`    </Placemark>`);
+        }
+        lines.push(`  </Folder>`);
+      }
+
+      lines.push(`</Document></kml>`);
+      return lines.join("\n");
+    }
+
+    function geojsonToKmlGeom(geom) {
+      const ringToStr = (ring) => ring.map((c) => `${c[0]},${c[1]},0`).join(" ");
+      const polyToKml = (rings) => {
+        let s = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${ringToStr(rings[0])}</coordinates></LinearRing></outerBoundaryIs>`;
+        for (let i = 1; i < rings.length; i++) {
+          s += `<innerBoundaryIs><LinearRing><coordinates>${ringToStr(rings[i])}</coordinates></LinearRing></innerBoundaryIs>`;
+        }
+        return s + `</Polygon>`;
+      };
+      if (geom.type === "Polygon") return polyToKml(geom.coordinates);
+      if (geom.type === "MultiPolygon") {
+        return `<MultiGeometry>${geom.coordinates.map(polyToKml).join("")}</MultiGeometry>`;
+      }
+      return "";
+    }
+
+    function htmlEsc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function xmlEsc(str) {
+      return htmlEsc(str).replace(/'/g, "&apos;");
+    }
+
+    function csvEsc(val) {
+      const s = String(val ?? "");
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+[package]
+name = "outbreak"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+csv = "1.3"
+shapefile = { version = "0.6", features = ["geo-types"] }
+geo = "0.29"
+geojson = "0.24"
+encoding_rs = "0.8"
+rayon = "1.10"
+
+[profile.release]
+strip = true
+lto = true
+opt-level = 3

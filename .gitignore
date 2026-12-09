@@ -1,0 +1,7 @@
+/target
+
+/data/*
+!data/sample_cases.csv
+
+.DS_Store
+Thumbs.db
